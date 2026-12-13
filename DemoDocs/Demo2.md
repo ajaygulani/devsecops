@@ -23,7 +23,7 @@ We'll containerize three microservices:
 
 ```bash
 cd microservices/search-service
-docker build -t search-service:latest .
+docker build -t search-service:1.0 .
 cd ../..
 ```
 
