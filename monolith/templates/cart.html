@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Your cart - ShopMono{% endblock %}
+{% block content %}
+<h2>Your cart</h2>
+
+{% if cart["items"] %}
+<table class="cart">
+  <thead>
+    <tr><th>Product</th><th>Price</th><th>Quantity</th><th>Subtotal</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for line in cart["items"] %}
+    <tr>
+      <td>{{ line.name }}</td>
+      <td>${{ "%.2f"|format(line.unit_price) }}</td>
+      <td>
+        <form method="post" action="{{ url_for('cart_update') }}" class="inline">
+          <input type="hidden" name="product_id" value="{{ line.product_id }}">
+          <input type="number" name="quantity" value="{{ line.quantity }}" min="0" max="{{ line.stock }}">
+          <button type="submit">Update</button>
+        </form>
+      </td>
+      <td>${{ "%.2f"|format(line.line_total) }}</td>
+      <td>
+        <form method="post" action="{{ url_for('cart_remove') }}" class="inline">
+          <input type="hidden" name="product_id" value="{{ line.product_id }}">
+          <button type="submit" class="danger">Remove</button>
+        </form>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+  <tfoot>
+    <tr><td colspan="3"><strong>Total ({{ cart.item_count }} items)</strong></td>
+        <td colspan="2"><strong>${{ "%.2f"|format(cart.total) }}</strong></td></tr>
+  </tfoot>
+</table>
+{% else %}
+  <p>Your cart is empty. <a href="{{ url_for('index') }}">Keep shopping</a>.</p>
+{% endif %}
+{% endblock %}

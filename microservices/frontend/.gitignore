@@ -1,0 +1,3 @@
+# Frontend gitignore
+*.log
+.DS_Store

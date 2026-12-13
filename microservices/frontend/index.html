@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ShopMicro - Microservices Shop</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="index.html">ShopMicro <span class="tag">microservices</span></a>
+    <a class="cart-link" href="cart.html">Cart (<span id="cart-count">0</span>)</a>
+  </header>
+
+  <main class="container">
+    <div id="flash-messages"></div>
+
+    <form class="search" id="search-form">
+      <input type="search" id="search-query" placeholder="Search products...">
+      <select id="category-filter">
+        <option value="">All categories</option>
+      </select>
+      <button type="submit">Search</button>
+      <button type="button" id="clear-search" style="display: none;">Clear</button>
+    </form>
+
+    <p class="muted" id="search-results-info" style="display: none;"></p>
+
+    <div class="grid" id="products-grid">
+      <p>Loading products...</p>
+    </div>
+  </main>
+
+  <script src="config.js"></script>
+  <script src="api.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

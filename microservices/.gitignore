@@ -1,0 +1,10 @@
+# Microservices gitignore
+*.log
+.DS_Store
+.pids
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
