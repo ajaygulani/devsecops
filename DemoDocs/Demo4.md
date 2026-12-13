@@ -77,7 +77,6 @@ minikube   Ready    control-plane   1m    v1.28.3
 ### Create search-service-deployment.yaml
 
 ```bash
-cat > search-service-deployment.yaml << 'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -144,13 +143,11 @@ spec:
     port: 5001
     targetPort: 5001
     name: http
-EOF
 ```
 
 ### Create cart-service-deployment.yaml
 
 ```bash
-cat > cart-service-deployment.yaml << 'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -219,13 +216,11 @@ spec:
     port: 5002
     targetPort: 5002
     name: http
-EOF
 ```
 
 ### Create frontend-deployment.yaml
 
 ```bash
-cat > frontend-deployment.yaml << 'EOF'
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -287,7 +282,6 @@ spec:
     port: 80
     targetPort: 80
     name: http
-EOF
 ```
 
 ### Verify Files Were Created
@@ -435,7 +429,6 @@ search-service   ClusterIP      10.96.345.67   <none>        5001/TCP       1m
 This pod will continuously check the health of all services:
 
 ```bash
-cat > healthcheck-pod.yaml << 'EOF'
 apiVersion: v1
 kind: Pod
 metadata:
@@ -475,7 +468,6 @@ spec:
         memory: "64Mi"
         cpu: "100m"
   restartPolicy: Always
-EOF
 ```
 
 ### Deploy Health Check Pod
@@ -517,31 +509,70 @@ HTTP Status: 200
 
 ---
 
-## Step 6: Test the Application
+## Step 6: Expose Backend Services for Browser Access
+
+The frontend runs in the browser (client-side JavaScript), so it needs to access the backend services from your local machine, not from within the Kubernetes cluster.
+
+### Option A: Port Forward Backend Services (Recommended for Demo)
+
+Open three separate terminal windows and run these commands:
+
+**Terminal 1 - Search Service:**
+```bash
+kubectl port-forward service/search-service 5001:5001
+```
+
+**Terminal 2 - Cart Service:**
+```bash
+kubectl port-forward service/cart-service 5002:5002
+```
+
+**Terminal 3 - Frontend:**
+```bash
+kubectl port-forward service/frontend 8080:80
+```
+
+Keep these terminals open during testing.
 
 ### Access the Frontend
 
+Open your browser and navigate to:
+```
+http://localhost:8080
+```
+
+The frontend should now be able to connect to the backend services at `http://localhost:5001` and `http://localhost:5002`.
+
+### Option B: Use Minikube Service (Alternative)
+
+If you prefer to use minikube's built-in service access:
+
+**Update frontend config to use minikube IPs:**
+1. Get service URLs:
 ```bash
-minikube service frontend
+minikube service search-service --url
+minikube service cart-service --url
 ```
 
-This will open the frontend in your default browser automatically.
+2. Update the frontend config.js with these URLs and rebuild the frontend image, or use port-forwarding as shown in Option A.
 
-**Alternative - Get the URL manually:**
+### Test the Application in Browser
+
+1. Navigate to http://localhost:8080
+2. You should see the product listing page
+3. Try searching for products (e.g., "laptop")
+4. Filter by category
+5. Add items to your cart
+6. Click the cart icon to view your cart
+7. Update quantities or remove items
+
+### Test Search Service from Command Line
+
 ```bash
-minikube service frontend --url
-```
+# Test from outside the cluster (requires port-forward in Terminal 1)
+curl http://localhost:5001/api/products
 
-**Expected Output:**
-```
-http://127.0.0.1:52001
-```
-
-Then open this URL in your browser.
-
-### Test Search Service
-
-```bash
+# Test from inside the cluster
 kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
   curl -s http://search-service:5001/api/products
 ```
@@ -552,9 +583,13 @@ kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never --
 pod "curl-test" deleted
 ```
 
-### Test Cart Service
+### Test Cart Service from Command Line
 
 ```bash
+# Test from outside the cluster (requires port-forward in Terminal 2)
+curl http://localhost:5002/health
+
+# Test from inside the cluster
 kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
   curl -s http://cart-service:5002/health
 ```
@@ -671,6 +706,10 @@ This will open the Kubernetes dashboard in your browser where you can:
 
 ## Step 10: Clean Up Environment
 
+### Stop Port Forwarding
+
+If you have port-forwarding running, stop them by pressing **Ctrl+C** in each terminal window where `kubectl port-forward` is running.
+
 ### Delete All Deployments and Services
 
 ```bash
@@ -761,6 +800,39 @@ ls: *.yaml: No such file or directory
 
 ## Troubleshooting
 
+### Frontend Can't Load Products
+
+**Symptom:** "Failed to load products. Please check that the search service is running."
+
+**Cause:** The frontend runs in your browser and needs to access backend services from your local machine.
+
+**Solution:**
+```bash
+# Make sure port-forwarding is running in separate terminals
+kubectl port-forward service/search-service 5001:5001
+kubectl port-forward service/cart-service 5002:5002
+kubectl port-forward service/frontend 8080:80
+```
+
+Then access the frontend at http://localhost:8080 (not through minikube service URL).
+
+**Verify backend services are accessible:**
+```bash
+curl http://localhost:5001/health
+curl http://localhost:5002/health
+```
+
+### CORS Errors in Browser Console
+
+If you see CORS errors, it means the frontend is trying to access services from a different origin.
+
+**Check browser console** (F12 → Console tab) for errors like:
+```
+Access to fetch at 'http://search-service:5001/api/products' from origin 'http://localhost:8080' has been blocked by CORS policy
+```
+
+**Solution:** Use port-forwarding as described above, which makes services accessible at localhost.
+
 ### Pods Not Starting
 
 ```bash
@@ -845,8 +917,13 @@ kubectl apply -f healthcheck-pod.yaml
 # View all resources
 kubectl get all
 
-# Access frontend
-minikube service frontend
+# Port forward services (run each in separate terminal)
+kubectl port-forward service/search-service 5001:5001
+kubectl port-forward service/cart-service 5002:5002
+kubectl port-forward service/frontend 8080:80
+
+# Access frontend in browser
+# Open http://localhost:8080
 
 # View health check logs
 kubectl logs -f healthcheck

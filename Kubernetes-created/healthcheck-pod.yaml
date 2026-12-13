@@ -1,0 +1,39 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: healthcheck
+  labels:
+    app: healthcheck
+spec:
+  containers:
+  - name: healthcheck
+    image: curlimages/curl:latest
+    command:
+    - /bin/sh
+    - -c
+    - |
+      while true; do
+        echo "============================================"
+        echo "Health Check - $(date)"
+        echo "============================================"
+        
+        echo "\n[Search Service Health]"
+        curl -s http://search-service:5001/health || echo "FAILED"
+        
+        echo "\n\n[Cart Service Health]"
+        curl -s http://cart-service:5002/health || echo "FAILED"
+        
+        echo "\n\n[Frontend Health]"
+        curl -s -o /dev/null -w "HTTP Status: %{http_code}\n" http://frontend:80 || echo "FAILED"
+        
+        echo "\n============================================\n"
+        sleep 30
+      done
+    resources:
+      requests:
+        memory: "32Mi"
+        cpu: "50m"
+      limits:
+        memory: "64Mi"
+        cpu: "100m"
+  restartPolicy: Always
