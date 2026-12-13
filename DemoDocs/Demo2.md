@@ -144,7 +144,7 @@ docker run -d \
   --name frontend \
   --network microservices-network \
   -p 8080:80 \
-  frontend:latest
+  frontend:1.0
 ```
 
 **Verify it's running:**
