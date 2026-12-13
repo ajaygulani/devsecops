@@ -509,30 +509,17 @@ HTTP Status: 200
 
 ---
 
-## Step 6: Expose Backend Services for Browser Access
+## Step 6: Expose Frontend and Test Application
 
-The frontend runs in the browser (client-side JavaScript), so it needs to access the backend services from your local machine, not from within the Kubernetes cluster.
+With the updated frontend using nginx proxy, you only need to expose the frontend - it will handle proxying requests to the backend services internally.
 
-### Option A: Port Forward Backend Services (Recommended for Demo)
+### Port Forward Frontend
 
-Open three separate terminal windows and run these commands:
-
-**Terminal 1 - Search Service:**
-```bash
-kubectl port-forward service/search-service 5001:5001
-```
-
-**Terminal 2 - Cart Service:**
-```bash
-kubectl port-forward service/cart-service 5002:5002
-```
-
-**Terminal 3 - Frontend:**
 ```bash
 kubectl port-forward service/frontend 8080:80
 ```
 
-Keep these terminals open during testing.
+Keep this terminal open during testing.
 
 ### Access the Frontend
 
@@ -541,20 +528,11 @@ Open your browser and navigate to:
 http://localhost:8080
 ```
 
-The frontend should now be able to connect to the backend services at `http://localhost:5001` and `http://localhost:5002`.
-
-### Option B: Use Minikube Service (Alternative)
-
-If you prefer to use minikube's built-in service access:
-
-**Update frontend config to use minikube IPs:**
-1. Get service URLs:
-```bash
-minikube service search-service --url
-minikube service cart-service --url
-```
-
-2. Update the frontend config.js with these URLs and rebuild the frontend image, or use port-forwarding as shown in Option A.
+The frontend will now communicate with backend services through nginx proxy:
+- Browser requests `/api/search/products` 
+- Nginx forwards to `http://search-service:5001/api/products`
+- Kubernetes DNS resolves `search-service` to the backend pods
+- Response flows back through nginx to the browser
 
 ### Test the Application in Browser
 
@@ -566,13 +544,12 @@ minikube service cart-service --url
 6. Click the cart icon to view your cart
 7. Update quantities or remove items
 
-### Test Search Service from Command Line
+**Note:** With the nginx proxy configuration, you no longer need to port-forward the backend services separately. The frontend container handles all backend communication internally within the Kubernetes cluster.
+
+### Test Backend Services from Command Line
 
 ```bash
-# Test from outside the cluster (requires port-forward in Terminal 1)
-curl http://localhost:5001/api/products
-
-# Test from inside the cluster
+# Test from inside the cluster using a temporary pod
 kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
   curl -s http://search-service:5001/api/products
 ```
@@ -586,10 +563,10 @@ pod "curl-test" deleted
 ### Test Cart Service from Command Line
 
 ```bash
-# Test from outside the cluster (requires port-forward in Terminal 2)
-curl http://localhost:5002/health
-
 # Test from inside the cluster
+kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
+  curl -s http://cart-service:5002/health
+```
 kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
   curl -s http://cart-service:5002/health
 ```
@@ -708,7 +685,7 @@ This will open the Kubernetes dashboard in your browser where you can:
 
 ### Stop Port Forwarding
 
-If you have port-forwarding running, stop them by pressing **Ctrl+C** in each terminal window where `kubectl port-forward` is running.
+If you have port-forwarding running, stop it by pressing **Ctrl+C** in the terminal window where `kubectl port-forward service/frontend` is running.
 
 ### Delete All Deployments and Services
 
@@ -804,34 +781,76 @@ ls: *.yaml: No such file or directory
 
 **Symptom:** "Failed to load products. Please check that the search service is running."
 
-**Cause:** The frontend runs in your browser and needs to access backend services from your local machine.
-
-**Solution:**
+**Solution 1: Verify nginx proxy configuration**
 ```bash
-# Make sure port-forwarding is running in separate terminals
-kubectl port-forward service/search-service 5001:5001
-kubectl port-forward service/cart-service 5002:5002
-kubectl port-forward service/frontend 8080:80
+# Check nginx config in frontend pod
+kubectl get pods -l app=frontend
+kubectl exec -it <frontend-pod-name> -- cat /etc/nginx/conf.d/default.conf
+
+# Should show proxy_pass directives for /api/search/ and /api/cart/
 ```
 
-Then access the frontend at http://localhost:8080 (not through minikube service URL).
-
-**Verify backend services are accessible:**
+**Solution 2: Verify backend services are running**
 ```bash
-curl http://localhost:5001/health
-curl http://localhost:5002/health
+kubectl get pods
+kubectl get services
+
+# All pods should show Running and 2/2 ready
 ```
 
-### CORS Errors in Browser Console
+**Solution 3: Check backend service health**
+```bash
+# Test from inside the cluster
+kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
+  curl -s http://search-service:5001/health
 
-If you see CORS errors, it means the frontend is trying to access services from a different origin.
+kubectl run curl-test --image=curlimages/curl:latest --rm -it --restart=Never -- \
+  curl -s http://cart-service:5002/health
+```
+
+**Solution 4: Check frontend nginx logs**
+```bash
+kubectl logs -l app=frontend
+
+# Look for proxy errors or connection refused messages
+```
+
+**Solution 5: Verify DNS resolution**
+```bash
+# Check if service names resolve inside the cluster
+kubectl run dns-test --image=busybox:1.28 --rm -it --restart=Never -- nslookup search-service
+kubectl run dns-test --image=busybox:1.28 --rm -it --restart=Never -- nslookup cart-service
+```
+
+### Browser Shows CORS Errors
+
+**Cause:** The frontend is not using the nginx proxy correctly.
 
 **Check browser console** (F12 → Console tab) for errors like:
 ```
-Access to fetch at 'http://search-service:5001/api/products' from origin 'http://localhost:8080' has been blocked by CORS policy
+Access to fetch at 'http://localhost:5001/api/products' from origin 'http://localhost:8080' has been blocked by CORS policy
 ```
 
-**Solution:** Use port-forwarding as described above, which makes services accessible at localhost.
+This means config.js is still using direct localhost URLs instead of relative URLs.
+
+**Solution:** Rebuild the frontend image with the updated config.js and nginx.conf files.
+
+### Nginx 502 Bad Gateway
+
+**Cause:** Nginx can't reach the backend services.
+
+**Solution:**
+```bash
+# Verify service names and ports match nginx.conf
+kubectl get services
+
+# Check if backend pods are ready
+kubectl get pods
+
+# Check backend logs for errors
+kubectl logs -l app=search-service
+kubectl logs -l app=cart-service
+```
 
 ### Pods Not Starting
 
@@ -917,9 +936,7 @@ kubectl apply -f healthcheck-pod.yaml
 # View all resources
 kubectl get all
 
-# Port forward services (run each in separate terminal)
-kubectl port-forward service/search-service 5001:5001
-kubectl port-forward service/cart-service 5002:5002
+# Port forward frontend only (nginx handles backend proxying)
 kubectl port-forward service/frontend 8080:80
 
 # Access frontend in browser

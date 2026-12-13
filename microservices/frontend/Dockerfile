@@ -1,5 +1,5 @@
-# Multi-stage build: First stage for setup
-FROM nginx:alpine AS base
+# Use nginx alpine for smaller size
+FROM nginx:alpine
 
 # Set working directory
 WORKDIR /usr/share/nginx/html
@@ -16,22 +16,8 @@ COPY api.js .
 COPY app.js .
 COPY cart.js .
 
-# Create nginx configuration for SPA routing
-RUN echo 'server { \
-    listen 80; \
-    server_name localhost; \
-    root /usr/share/nginx/html; \
-    index index.html; \
-    location / { \
-        try_files $uri $uri/ /index.html; \
-    } \
-    location /api/ { \
-        proxy_pass http://search-service:5001; \
-    } \
-    location /cart-api/ { \
-        proxy_pass http://cart-service:5002; \
-    } \
-}' > /etc/nginx/conf.d/default.conf
+# Copy nginx configuration
+COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Create a non-root user (nginx already runs as nginx user)
 RUN chown -R nginx:nginx /usr/share/nginx/html && \
